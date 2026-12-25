@@ -1,0 +1,2 @@
+# notes-api
+learning FastAPI
