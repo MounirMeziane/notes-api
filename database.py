@@ -1,8 +1,10 @@
 import sqlite3
 
+DATABASE_NAME = "notes.db"
+
 
 def make_connection():
-    connection = sqlite3.connect("notes.db")
+    connection = sqlite3.connect(DATABASE_NAME)
     receiver = connection.cursor()
     receiver.execute("PRAGMA foreign_keys=ON")
     return connection
