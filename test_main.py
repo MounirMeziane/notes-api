@@ -39,3 +39,15 @@ def test_reject_blank_title():
     response = client.post("/notes", json={
         "title": "    ", "content": "Pics of mounir", "subject_id": subject_id})
     assert response.status_code == 422
+
+
+def test_delete_note():
+    subject = client.post("/subjects", json={"name": "CSI2510"})
+    subject_id = subject.json()["id"]
+    note = client.post("/notes", json={
+        "title": "Mounir", "content": "Pics of mounir", "subject_id": subject_id})
+    note_id = note.json()["id"]
+    response = client.delete(f"/notes/{note_id}")
+    assert response.status_code == 200
+    response = client.get(f"/notes/{note_id}")
+    assert response.status_code == 404
