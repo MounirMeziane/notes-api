@@ -1,62 +1,114 @@
 from fastapi import FastAPI
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
+import sqlite3
+from database import make_connection, make_tables
 
 
 app = FastAPI()
-
-notes = [
-    {"id": 1, "title": "dogs", "content": "pictures of dogs"},
-    {"id": 2, "title": "cats",  "content": "pictures of cats"},
-    {"id": 3, "title": "mouses",  "content": "pictures of mouses"},
-]
+make_tables()
 
 
 class NewNote(BaseModel):
     # the smallest is 2 letters
     title: str = Field(min_length=2, max_length=25)
     content: str = Field(min_length=2, max_length=150)
+    subject_id: int
+
+
+class NewSubject(BaseModel):
+    name: str = Field(min_length=7, max_length=8)
 
 
 @app.post("/notes", status_code=201)
 def create_note(new_note: NewNote):
-    id_new = 0
-    for note in notes:
-        if note["id"] > id_new:
-            id_new = note["id"]
-    id_new = id_new + 1
-    note = {"id": id_new, "title": new_note.title, "content": new_note.content}
-    notes.append(note)
+    connection = make_connection()
+    receiver = connection.cursor()
+    try:
+        receiver.execute(
+            "INSERT INTO notes (title, content, subject_id) VALUES (?, ?, ?)", (new_note.title, new_note.content, new_note.subject_id))
+    except sqlite3.IntegrityError:
+        connection.close()
+        raise HTTPException(status_code=400, detail="subject doesnt exist")
+    connection.commit()
+    connection.close()
+    note = {"id": receiver.lastrowid,
+            "title": new_note.title, "content": new_note.content, "subject_id": new_note.subject_id}
     return note
 
 
 @app.delete("/notes/{note_id}")
 def delete_note(note_id: int):
-    for note in notes:
-        if note["id"] == note_id:
-            notes.remove(note)
-            return {"message": "note deleted"}
-    raise HTTPException(
-        status_code=404, detail="we dont have that note"
-    )
+    connection = make_connection()
+    receiver = connection.cursor()
+    receiver.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+    connection.commit()
+    connection.close()
+    if (receiver.rowcount == 0):
+        raise HTTPException(
+            status_code=404, detail="we dont have that note")
+    return {"message": "note deleted"}
 
 
 @app.get("/notes/{notes_id}")
 # you write id number and gives title and content of that ID
 def selected_note(notes_id: int):
-
-    for note in notes:
-        if note["id"] == notes_id:
-            return note
-    raise HTTPException(
-        status_code=404, detail="we dont have that note")
+    connection = make_connection()
+    receiver = connection.cursor()
+    receiver.execute("SELECT * FROM notes WHERE id = ?", (notes_id,))
+    row = receiver.fetchone()
+    connection.close()
+    if (row == None):
+        raise HTTPException(
+            status_code=404, detail="we dont have that note")
+    note = {"id": row[0], "title": row[1], "content": row[2]}
+    return note
 
 
 @app.get("/notes")
 def reading():
-    return notes
+    connection = make_connection()
+    receiver = connection.cursor()
+    receiver.execute("""SELECT notes.id, notes.title, notes.content, subjects.name FROM notes
+                    LEFT JOIN subjects ON notes.subject_id = subjects.id""")
+
+    rows = receiver.fetchall()
+    connection.close()
+    all_notes = []
+    for row in rows:
+        note = {"id": row[0], "title": row[1],
+                "content": row[2], "subject": row[3]}
+        all_notes.append(note)
+    return all_notes
 
 
-@app.get("/")
-def show_answer():
-    return {"page": "welcome to my page "}
+@app.put("/notes/{note_id}")
+def change_note(note_id: int, new_note: NewNote):
+    connection = make_connection()
+    receiver = connection.cursor()
+    try:
+        receiver.execute("UPDATE notes SET title = ? , content = ?, subject_id=? WHERE id = ?",
+                         (new_note.title, new_note.content, new_note.subject_id,  note_id))
+    except sqlite3.IntegrityError:
+        connection.close()
+        raise HTTPException(status_code=400, detail="subject doesnt exist")
+    connection.commit()
+    connection.close()
+    if (receiver.rowcount == 0):
+        raise HTTPException(
+            status_code=404, detail="we dont have that note")
+    note = {"id": note_id,
+            "title": new_note.title, "content": new_note.content, "subject_id": new_note.subject_id}
+    return note
+
+
+@app.post("/subjects",  status_code=201)
+def create_subjects(new_subject: NewSubject):
+    connection = make_connection()
+    receiver = connection.cursor()
+    receiver.execute(
+        "INSERT INTO subjects (name) VALUES (?)", (new_subject.name,))
+    connection.commit()
+    connection.close()
+    subject = {"id": receiver.lastrowid, "name": new_subject.name}
+    return subject
