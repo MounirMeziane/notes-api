@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 import sqlite3
 from database import make_connection, make_tables
 
@@ -9,14 +9,14 @@ app = FastAPI()
 make_tables()
 
 
-class NewNote(BaseModel):
+class NewNote(BaseModel, str_strip_whitespace=True):
     # the smallest is 2 letters
     title: str = Field(min_length=2, max_length=25)
     content: str = Field(min_length=2, max_length=150)
     subject_id: int
 
 
-class NewSubject(BaseModel):
+class NewSubject(BaseModel, str_strip_whitespace=True):
     name: str = Field(min_length=7, max_length=8)
 
 
@@ -58,10 +58,11 @@ def selected_note(notes_id: int):
     receiver.execute("SELECT * FROM notes WHERE id = ?", (notes_id,))
     row = receiver.fetchone()
     connection.close()
-    if (row == None):
+    if row is None:
         raise HTTPException(
             status_code=404, detail="we dont have that note")
-    note = {"id": row[0], "title": row[1], "content": row[2]}
+    note = {"id": row[0], "title": row[1],
+            "content": row[2], "subject_id": row[3]}
     return note
 
 
@@ -69,15 +70,14 @@ def selected_note(notes_id: int):
 def reading():
     connection = make_connection()
     receiver = connection.cursor()
-    receiver.execute("""SELECT notes.id, notes.title, notes.content, subjects.name FROM notes
+    receiver.execute("""SELECT notes.id, notes.title, notes.content, subjects.name, subjects.id FROM notes
                     LEFT JOIN subjects ON notes.subject_id = subjects.id""")
-
     rows = receiver.fetchall()
     connection.close()
     all_notes = []
     for row in rows:
         note = {"id": row[0], "title": row[1],
-                "content": row[2], "subject": row[3]}
+                "content": row[2], "subject": row[3], "subject_id": row[4]}
         all_notes.append(note)
     return all_notes
 
